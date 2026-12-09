@@ -45,11 +45,20 @@ If no phone is saved for a volunteer yet, their password is `volunteer2027`.
 
 **Change the demo admin password after your first login** (Admin page → Change admin password, or the button in the header). Passwords are stored locally in the browser for this college-event app — do not reuse a real password here.
 
-## Data & backend
+## Data & real-time sync (Firebase)
 
-- Data is stored in `localStorage` for now (works offline, survives reload).
-- All data access goes through `loadDB()` / `saveDB()` in `app.js`, clearly marked `DATA LAYER — REPLACE WITH A REAL BACKEND LATER`. To add true real-time sync between different people's phones, replace those two functions with API calls (e.g. Firebase) — no other code needs to change.
-- **Export** (Admin page) downloads all data as JSON. **Reset** restores the fresh starting state.
+- **Firestore is the source of truth** once a user logs in: all data lives in one document — collection `app`, document `main` — in project **innoverse-2027** (Firestore production mode, asia-south1 Mumbai). A live listener keeps every logged-in device in sync: change a task on one phone and it updates on the admin's web dashboard and every other volunteer's phone.
+- **localStorage stays as the offline cache/fallback:** every save writes the local cache immediately, so the app still works offline and syncs when back online. If Firebase is unreachable, the header shows **Sync: local only / Sync: unavailable** and nothing breaks.
+- **Login is unchanged:** the same local login (demo admin `admin` / `innoverse2027`, volunteers by name + phone). After a successful local login, the app signs in to Firebase Auth **anonymously** so Firestore sync can work.
+- **Wiring:** `firebase.js` (ES module, Firebase SDK v10 from the Google CDN) exposes `window.FirebaseSync`; `app.js` calls it from `ensureFirebaseSync()` after login. All data access still goes through `loadDB()` / `saveDB()` — `saveDB()` now also pushes to Firestore (debounced), and remote changes arrive through `applyRemoteData()`.
+
+### ⚠️ Two console steps still needed — real-time sync does NOT work until both are done
+
+1. **Enable Anonymous sign-in:** Firebase console → **Authentication → Sign-in method → Anonymous → Enable**. Until this is on, the app's anonymous sign-in fails and the header shows *Sync: unavailable*.
+2. **Publish the rules:** Firebase console → **Firestore Database → Rules** → paste the contents of `firestore.rules` (in this folder) → **Publish**. Until this is done, Firestore denies reads/writes (*permission-denied*).
+
+How to check it works: log in on two devices, change a task on one — it should update on the other within a second, and the header should say **Sync: live**.
+- **Export** (Admin page) downloads all data as JSON. **Reset** restores the fresh starting state (and pushes it to Firestore too).
 
 ## Features
 
@@ -69,7 +78,9 @@ If no phone is saved for a volunteer yet, their password is `volunteer2027`.
 | --- | --- |
 | `index.html` | App shell — all views (public, login, dashboard, volunteer home, volunteers, teams, tasks, participating teams, problems, judging, schedule, event, admin) |
 | `styles.css` | Dark navy + cyan/violet theme, mobile-first + wide admin layout |
-| `app.js` | All app logic, data layer, login/roles, install handling |
+| `app.js` | All app logic, data layer, login/roles, install handling, Firebase sync hooks |
+| `firebase.js` | Firebase SDK v10 wiring — config, anonymous auth, Firestore live sync (`window.FirebaseSync`) |
+| `firestore.rules` | Firestore security rules — publish in the console (Firestore → Rules) |
 | `manifest.json` | PWA manifest (standalone, icons, categories) |
 | `service-worker.js` | Offline caching of the app shell |
 | `icon.png` / `icon-192.png` / `icon-512.png` / `icon-512-maskable.png` | App icons from the Innoverse 2027 logo |

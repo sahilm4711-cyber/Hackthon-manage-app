@@ -40,6 +40,15 @@ header .title h1 { font-size: 19px; margin: 0; }
 header .title small { color: var(--muted); }
 header .userbox { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 
+/* Real-time sync status pill (header). */
+.sync-status {
+  font-size: 12px; font-weight: 700; padding: 4px 10px;
+  border-radius: 999px; background: #334155; color: #e2e8f0; white-space: nowrap;
+}
+.sync-status.live { background: #064e3b; color: #6ee7b7; }
+.sync-status.connecting { background: #713f12; color: #fde68a; }
+.sync-status.error { background: #7f1d1d; color: #fecaca; }
+
 /* Nav tabs */
 nav.tabs {
   display: flex; gap: 6px; flex-wrap: wrap;

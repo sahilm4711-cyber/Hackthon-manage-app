@@ -1,12 +1,13 @@
 /* Innoverse 2027 Manager — service worker.
    Caches the app shell so the app works offline and can be installed.
    Bump CACHE_VERSION when you ship a new version. */
-const CACHE_VERSION = 'innoverse-2027-v1';
+const CACHE_VERSION = 'innoverse-2027-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './firebase.js',
   './manifest.json',
   './icon.png',
   './icon-192.png',

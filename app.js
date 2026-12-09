@@ -1,12 +1,16 @@
 /* ============================================================================
    Innoverse 2027 Manager — app.js
-   Single-file app logic. All data lives in localStorage for now.
+   Single-file app logic.
    ----------------------------------------------------------------------------
-   DATA LAYER — REPLACE WITH A REAL BACKEND LATER
+   DATA LAYER — FIRESTORE (source of truth) + localStorage (offline cache)
    Every read/write of app data goes through loadDB() / saveDB() below.
-   To switch to a backend (e.g. Firebase / your own API), replace ONLY the
-   bodies of loadDB() and saveDB() with fetch() calls to your API, keeping
-   the same DB object shape. No other code needs to change.
+   saveDB() always writes the localStorage cache immediately (so the app
+   works offline), and — once the user has logged in and Firebase sync is
+   running — also pushes the data to Firestore (see firebase.js,
+   window.FirebaseSync). A live onSnapshot listener brings in changes made
+   on other devices through applyRemoteData(). Until Anonymous sign-in is
+   enabled and firestore.rules are published in the Firebase console, sync
+   stays off and the app works on localStorage only — see README.md.
    ----------------------------------------------------------------------------
    NOTE ON LOGIN: this is a demo-grade local login for a college event app.
    Passwords are stored in localStorage, NOT hashed. Do not reuse a real
@@ -112,8 +116,89 @@ function loadDB() {
 }
 function saveDB() {
   localStorage.setItem(DB_KEY, JSON.stringify(db));
+  // Firestore push (debounced inside firebase.js). Only once sync is running.
+  if (firebaseSynced && typeof window !== 'undefined' && window.FirebaseSync) {
+    try { window.FirebaseSync.push(db); }
+    catch (e) { console.warn('Firebase push failed — data is still saved locally.', e); }
+  }
 }
 let db = loadDB();
+
+/* ------------------------- Firebase sync -------------------------------- */
+/* Firestore is the source of truth once the user logs in; localStorage is
+   the offline cache. See firebase.js (window.FirebaseSync). Until Anonymous
+   sign-in is enabled and firestore.rules are published in the Firebase
+   console, sync stays off and the app works on localStorage only. */
+let firebaseSynced = false;
+let lastSyncedJson = '';
+let pendingRemoteRender = false;
+
+function setSyncStatus(text, cls) {
+  const el = (typeof document !== 'undefined') ? document.getElementById('syncStatus') : null;
+  if (el) { el.textContent = text; el.className = 'sync-status ' + (cls || 'off'); }
+}
+
+/* Only accept remote data that has the exact DB shape we expect. */
+function isValidRemoteData(d) {
+  return d && typeof d === 'object' && d.version === 1 &&
+    Array.isArray(d.users) && Array.isArray(d.volunteers) && Array.isArray(d.tasks) &&
+    Array.isArray(d.workAreas) && Array.isArray(d.pteams) && Array.isArray(d.problems) &&
+    Array.isArray(d.judges) &&
+    d.aptitude && typeof d.aptitude === 'object' &&
+    d.presentation && typeof d.presentation === 'object';
+}
+
+/* Apply a newer copy of the shared data that arrived from Firestore. */
+function applyRemoteData(data) {
+  if (!isValidRemoteData(data)) {
+    console.warn('Ignoring remote data with an unexpected shape.');
+    return;
+  }
+  const json = JSON.stringify(data);
+  if (json === lastSyncedJson) return; // nothing new
+  lastSyncedJson = json;
+  db = data;
+  try { localStorage.setItem(DB_KEY, json); } catch (e) { /* cache write failed */ }
+  // Don't yank the UI out from under a user who is typing in a form — wait
+  // until they leave the field, then re-render.
+  const active = (typeof document !== 'undefined' && document.activeElement) || null;
+  const tag = active && active.tagName ? active.tagName : '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    pendingRemoteRender = true;
+    return;
+  }
+  renderAll();
+}
+
+/* Sign in anonymously and start the live Firestore listener. Called after
+   the app's own local login succeeds (and again on reload if a session
+   already exists). Safe to call repeatedly — it runs only once. */
+async function ensureFirebaseSync() {
+  if (firebaseSynced) return true;
+  const fb = (typeof window !== 'undefined' && window.FirebaseSync) || null;
+  if (!fb) { setSyncStatus('Sync: local only', 'off'); return false; }
+  try {
+    setSyncStatus('Sync: connecting…', 'connecting');
+    await fb.signIn();
+    fb.onStatus((s) => {
+      if (s === 'live') setSyncStatus('Sync: live', 'live');
+      else if (s === 'error') setSyncStatus('Sync: unavailable', 'error');
+      else if (s === 'connecting') setSyncStatus('Sync: connecting…', 'connecting');
+    });
+    await fb.startSync({
+      getLocal: () => db,
+      onRemote: applyRemoteData
+    });
+    firebaseSynced = true;
+    lastSyncedJson = JSON.stringify(db);
+    setSyncStatus('Sync: live', 'live');
+    return true;
+  } catch (e) {
+    console.warn('Firebase sync unavailable — using local data only.', e);
+    setSyncStatus('Sync: unavailable', 'error');
+    return false;
+  }
+}
 
 /* ------------------------- Auth ----------------------------------------- */
 function getSession() {
@@ -789,6 +874,9 @@ function wireEvents() {
     $('loginError').textContent = '';
     const u = currentUser();
     showToast('Welcome, ' + u.display + ' (' + u.role + ').');
+    // After the local login, sign in to Firebase anonymously and start
+    // real-time sync (Firestore is the shared source of truth from here on).
+    ensureFirebaseSync();
     // Login decides the experience: Admin → web dashboard; Volunteer → mobile home.
     showView(u.role === 'Admin' ? 'dashboard' : 'vhome');
   });
@@ -860,6 +948,16 @@ function wireEvents() {
   $('exportBtn').addEventListener('click', exportData);
   $('resetBtn').addEventListener('click', resetData);
   $('changePassBtn').addEventListener('click', changePassword);
+  // If remote data arrived while the user was typing in a form, re-render
+  // once they leave the form fields (see applyRemoteData).
+  document.addEventListener('focusout', (e) => {
+    if (!pendingRemoteRender) return;
+    const next = e.relatedTarget;
+    const tag = next && next.tagName ? next.tagName : '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    pendingRemoteRender = false;
+    renderAll();
+  });
   setupInstall();
   setInterval(renderCountdown, 60000);
 }
@@ -876,7 +974,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   wireEvents();
   const u = currentUser();
-  if (u) showView(u.role === 'Admin' ? 'dashboard' : 'vhome');
-  else showView('public');
+  if (u) {
+    // Returning session — restart live sync so this device stays up to date.
+    ensureFirebaseSync();
+    showView(u.role === 'Admin' ? 'dashboard' : 'vhome');
+  } else showView('public');
   renderCountdown();
 });
