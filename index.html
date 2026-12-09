@@ -54,20 +54,27 @@
       <img class="logo" src="./icon-192.png" alt="Innoverse 2027 logo">
       <h2 style="text-align:center">Log in</h2>
       <p class="muted" style="text-align:center">Log in to update work details in real time.</p>
+      <form id="setupForm" class="hidden">
+        <h3 style="text-align:center">First-time setup — set the admin password</h3>
+        <p class="muted" style="text-align:center">No admin password exists yet. Create one now (at least 8 characters). It is stored on this device only, as a secure salted hash — never shown to anyone.</p>
+        <label for="setupPass1">Admin password</label>
+        <input id="setupPass1" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+        <label for="setupPass2">Confirm password</label>
+        <input id="setupPass2" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
+        <div class="error" id="setupError"></div>
+        <button type="submit" style="width:100%">Set admin password</button>
+      </form>
       <form id="loginForm">
         <label for="loginUser">Username</label>
-        <input id="loginUser" autocomplete="username" required>
+        <input id="loginUser" autocomplete="username" maxlength="120" required>
         <label for="loginPass">Password</label>
-        <input id="loginPass" type="password" autocomplete="current-password" required>
+        <input id="loginPass" type="password" autocomplete="current-password" maxlength="128" required>
         <div class="error" id="loginError"></div>
         <button type="submit" style="width:100%">Log in</button>
       </form>
-      <div class="demo-box">
-        <b>Demo admin login:</b><br>
-        Username: <code>admin</code><br>
-        Password: <code>innoverse2027</code><br>
-        <small>Change this password after your first login (Admin &gt; Settings in the app, or the Change Password button below after logging in).</small><br>
-        <small><b>Volunteers:</b> log in with your name as username and your phone number as password (the admin sets your phone when adding you). If no phone is saved yet, the password is <code>volunteer2027</code>.</small>
+      <div class="info-box">
+        <b>Volunteers:</b> log in with your name as the username and the phone number the admin saved for you as the password. If the admin has not saved a phone number for you yet, ask them to add it — you cannot log in until then.<br>
+        <small>Too many wrong attempts locks logins for 60 seconds.</small>
       </div>
     </div>
   </section>
@@ -109,16 +116,16 @@
       </div>
       <form id="volForm">
         <div class="form-row">
-          <div><label>Name</label><input id="volName" placeholder="Volunteer name (TBD if not known yet)" required></div>
-          <div><label>Phone</label><input id="volPhone" placeholder="Phone number"></div>
+          <div><label>Name</label><input id="volName" placeholder="Volunteer name (TBD if not known yet)" maxlength="120" required></div>
+          <div><label>Phone</label><input id="volPhone" placeholder="Phone number" maxlength="30"></div>
           <div><label>Core team / work area</label><select id="volTeam"></select></div>
           <div><label>Role</label><select id="volRole"><option>Volunteer</option><option>Leader</option></select></div>
-          <div><label>Work assigned</label><input id="volWork" placeholder="Work assigned"></div>
+          <div><label>Work assigned</label><input id="volWork" placeholder="Work assigned" maxlength="300"></div>
           <div><label>Status</label><select id="volStatus"><option>Not started</option><option>In progress</option><option>Done</option></select></div>
         </div>
         <div class="inline">
           <button type="submit" id="volSubmit">Add volunteer</button>
-          <button type="button" class="secondary" id="volCancelEdit" class="hidden">Cancel edit</button>
+          <button type="button" class="secondary hidden" id="volCancelEdit">Cancel edit</button>
         </div>
       </form>
     </div>
@@ -147,8 +154,8 @@
       <form id="taskForm">
         <div class="form-row">
           <div><label>Work area</label><select id="taskTeam"></select></div>
-          <div><label>Task</label><input id="taskName" placeholder="Task name" required></div>
-          <div><label>Assigned to</label><input id="taskAssignee" placeholder="Volunteer name"></div>
+          <div><label>Task</label><input id="taskName" placeholder="Task name" maxlength="200" required></div>
+          <div><label>Assigned to</label><input id="taskAssignee" placeholder="Volunteer name" maxlength="120"></div>
           <div><label>Deadline</label><input id="taskDeadline" type="date"></div>
           <div><label>Status</label><select id="taskStatus"><option>Not started</option><option>In progress</option><option>Done</option></select></div>
         </div>
@@ -191,7 +198,7 @@
       <p class="muted">10 alumni judges + 3 main judges for the final = 13 total. Names are placeholders (TBD).</p>
       <div class="table-wrap"><table id="judgeTable"></table></div>
       <div class="inline">
-        <input id="judgeName" placeholder="Judge name" style="max-width:220px">
+        <input id="judgeName" placeholder="Judge name" maxlength="120" style="max-width:220px">
         <select id="judgeRole" style="max-width:200px"><option>Alumni Judge</option><option>Main Judge (Final)</option></select>
         <button type="button" id="judgeAdd">Add judge</button>
       </div>

@@ -12,9 +12,25 @@
    enabled and firestore.rules are published in the Firebase console, sync
    stays off and the app works on localStorage only — see README.md.
    ----------------------------------------------------------------------------
-   NOTE ON LOGIN: this is a demo-grade local login for a college event app.
-   Passwords are stored in localStorage, NOT hashed. Do not reuse a real
-   password here. Change the demo admin password after first login.
+   NOTE ON LOGIN / SECURITY (updated by security audit, 9 Dec 2026):
+   - The admin password is NEVER stored in plaintext. On first run there is
+     no admin password at all: the admin must set one on the login page
+     (first-run setup), and it is stored only as a salted SHA-256 hash
+     (see hashPassword / verifyPassword). No demo credentials are shown
+     anywhere in the app or docs.
+   - Volunteers log in with their name + the phone number the admin saved
+     for them. There is NO fallback password: if no phone is saved, the
+     volunteer cannot log in until the admin adds one.
+   - All data coming from localStorage or Firestore passes through
+     sanitizeDB() before use: ids must match a safe charset (they are
+     interpolated into onclick handlers, so anything else is regenerated),
+     enums and score ranges are enforced, and strings are length-capped.
+     This is what stops a malicious shared document from injecting an
+     admin account or script code into another device's page.
+   - Admin-only actions re-check isAdmin() inside the handler itself —
+     hiding a button is not a security boundary.
+   - Firebase web apiKeys are public client config by design (Google's
+     own docs); the real protection is firestore.rules + auth, not the key.
    ============================================================================ */
 'use strict';
 
@@ -54,6 +70,233 @@ function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
+/* ------------------------- Password hashing ----------------------------- */
+/* Synchronous SHA-256 (hex). Used to store the admin password as a salted
+   hash instead of plaintext. Verified against the standard test vectors
+   (see the test harness): sha256('') and sha256('abc'). */
+function sha256Hex(input) {
+  var ascii = unescape(encodeURIComponent(input));
+  function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+  var maxWord = Math.pow(2, 32), i, j, result = '';
+  var words = [], bitLength = ascii.length * 8;
+  var hash = sha256Hex.h = sha256Hex.h || [], k = sha256Hex.k = sha256Hex.k || [];
+  var primeCounter = k.length, isComposite = {};
+  for (var candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  ascii += '\x80';
+  while (ascii.length % 64 - 56) ascii += '\x00';
+  for (i = 0; i < ascii.length; i++) {
+    j = ascii.charCodeAt(i);
+    if (j >> 8) return '';
+    words[i >> 2] |= j << ((3 - i) % 4) * 8;
+  }
+  words[words.length] = ((bitLength / maxWord) | 0);
+  words[words.length] = (bitLength);
+  for (j = 0; j < words.length;) {
+    var w = words.slice(j, j += 16), oldHash = hash;
+    hash = hash.slice(0, 8);
+    for (i = 0; i < 64; i++) {
+      var w15 = w[i - 15], w2 = w[i - 2];
+      var a = hash[0], e = hash[4];
+      var temp1 = hash[7]
+        + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25))
+        + ((e & hash[5]) ^ ((~e) & hash[6]))
+        + k[i]
+        + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+      var temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash = [(temp1 + temp2) | 0].concat(hash);
+      hash[4] = (hash[4] + temp1) | 0;
+    }
+    for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (i = 0; i < 8; i++) {
+    for (j = 3; j + 1; j--) {
+      var b = (hash[i] >> (j * 8)) & 255;
+      result += ((b < 16) ? 0 : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+function makeSalt() {
+  var bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (var i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  var s = '';
+  for (var i = 0; i < bytes.length; i++) s += ('0' + bytes[i].toString(16)).slice(-2);
+  return s;
+}
+function hashPassword(password, salt) {
+  return sha256Hex(salt + '::innoverse2027::' + password);
+}
+/* Length-checked compare (no early exit on first mismatch). */
+function verifyPassword(password, user) {
+  if (!user || !user.passwordHash || !user.salt) return false;
+  var expected = user.passwordHash, actual = hashPassword(password, user.salt);
+  if (typeof expected !== 'string' || expected.length !== actual.length) return false;
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i);
+  return diff === 0;
+}
+
+/* ------------------------- Input limits & sanitising -------------------- */
+/* Strings are capped so one huge value cannot blow up localStorage or the
+   1 MB Firestore document. Ids are interpolated into inline onclick
+   handlers, so they must match a strict charset — anything else is
+   regenerated, never rendered. */
+const MAXLEN = { name: 120, phone: 30, work: 300, task: 200, assignee: 120, title: 200, desc: 1000, college: 150, members: 300, contact: 120, size: 200, note: 200 };
+const MAXCOUNT = { volunteers: 500, tasks: 1000, pteams: 100, problems: 20, judges: 50, workAreas: 50 };
+const STATUSES = ['Not started', 'In progress', 'Done'];
+const VOL_ROLES = ['Leader', 'Volunteer'];
+const TRACKS = ['AgriTech', 'HealthTech'];
+const PAYMENTS = ['Paid', 'Pending'];
+const SCREENINGS = ['Selected', 'Waitlist'];
+const JUDGE_ROLES = ['Alumni Judge', 'Main Judge (Final)'];
+const PRES_MAX = { innovation: 25, technical: 25, impact: 20, feasibility: 15, presentation: 15 };
+
+function clampStr(v, max, fallback) {
+  var s = String(v == null ? '' : v);
+  if (s.length > max) s = s.slice(0, max);
+  return s === '' && fallback !== undefined ? fallback : s;
+}
+function isSafeId(v) {
+  return typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(v);
+}
+function cleanEnum(v, allowed, fallback) {
+  return allowed.indexOf(v) !== -1 ? v : fallback;
+}
+function cleanDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return '';
+  var d = new Date(v + 'T00:00:00Z');
+  if (isNaN(d.getTime())) return '';
+  var parts = v.split('-').map(Number);
+  if (d.getUTCFullYear() !== parts[0] || d.getUTCMonth() + 1 !== parts[1] || d.getUTCDate() !== parts[2]) return '';
+  return v;
+}
+function cleanScore(v, max) {
+  var n = Number(v);
+  if (typeof v === 'boolean' || v === '' || v === null || v === undefined || isNaN(n) || !isFinite(n)) return undefined;
+  if (n < 0 || n > max) return undefined;
+  return Math.round(n * 100) / 100;
+}
+
+/* Deep-validate + clean a whole DB object (from localStorage or Firestore).
+   Returns a clean DB, or null if the top-level shape is wrong. Anything
+   suspicious is dropped or coerced — never rendered raw. In particular:
+   - only the single 'admin' Admin account survives (a remote document
+     cannot inject extra admin accounts);
+   - any legacy plaintext `password` field is dropped;
+   - ids that are not a safe charset are regenerated (they go into onclick
+     handlers, where escaping does NOT protect). */
+function sanitizeDB(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d) || d.version !== 1) return null;
+  if (!Array.isArray(d.users) || !Array.isArray(d.volunteers) || !Array.isArray(d.tasks) ||
+      !Array.isArray(d.workAreas) || !Array.isArray(d.pteams) || !Array.isArray(d.problems) ||
+      !Array.isArray(d.judges) || !d.aptitude || typeof d.aptitude !== 'object' || Array.isArray(d.aptitude) ||
+      !d.presentation || typeof d.presentation !== 'object' || Array.isArray(d.presentation)) return null;
+  var out = { version: 1, users: [], workAreas: [], volunteers: [], tasks: [], pteams: [], problems: [], judges: [], aptitude: {}, presentation: {} };
+  var adminUser = d.users.filter(function (u) { return u && typeof u === 'object'; })
+    .find(function (u) { return typeof u.username === 'string' && u.username.toLowerCase() === 'admin' && u.role === 'Admin'; });
+  out.users = [{
+    username: 'admin', role: 'Admin', display: 'Admin',
+    passwordHash: (adminUser && typeof adminUser.passwordHash === 'string' && /^[0-9a-f]{64}$/.test(adminUser.passwordHash)) ? adminUser.passwordHash : null,
+    salt: (adminUser && typeof adminUser.salt === 'string' && /^[0-9a-f]{32}$/.test(adminUser.salt)) ? adminUser.salt : null
+  }];
+  out.workAreas = d.workAreas.slice(0, MAXCOUNT.workAreas).filter(function (w) { return w && typeof w === 'object'; }).map(function (w) {
+    return {
+      id: isSafeId(w.id) ? w.id : uid(),
+      name: clampStr(w.name, MAXLEN.name, 'Unnamed area'),
+      size: clampStr(w.size, MAXLEN.size),
+      note: clampStr(w.note, MAXLEN.note),
+      faculty: clampStr(w.faculty, MAXLEN.name, 'TBD'),
+      leader: clampStr(w.leader, MAXLEN.name, 'TBD')
+    };
+  });
+  out.volunteers = d.volunteers.slice(0, MAXCOUNT.volunteers).filter(function (v) { return v && typeof v === 'object'; }).map(function (v) {
+    return {
+      id: isSafeId(v.id) ? v.id : uid(),
+      name: clampStr(v.name, MAXLEN.name, 'TBD'),
+      phone: clampStr(v.phone, MAXLEN.phone),
+      team: clampStr(v.team, MAXLEN.name),
+      role: cleanEnum(v.role, VOL_ROLES, 'Volunteer'),
+      work: clampStr(v.work, MAXLEN.work),
+      status: cleanEnum(v.status, STATUSES, 'Not started')
+    };
+  });
+  out.tasks = d.tasks.slice(0, MAXCOUNT.tasks).filter(function (t) { return t && typeof t === 'object'; }).map(function (t) {
+    return {
+      id: isSafeId(t.id) ? t.id : uid(),
+      team: clampStr(t.team, MAXLEN.name),
+      name: clampStr(t.name, MAXLEN.task, 'Untitled task'),
+      assignee: clampStr(t.assignee, MAXLEN.assignee),
+      deadline: cleanDate(t.deadline),
+      status: cleanEnum(t.status, STATUSES, 'Not started')
+    };
+  });
+  var seenSlots = {};
+  out.pteams = d.pteams.slice(0, MAXCOUNT.pteams).filter(function (t) { return t && typeof t === 'object'; }).map(function (t) {
+    var slot = Number(t.slot);
+    if (!isFinite(slot) || Math.floor(slot) !== slot || slot < 1 || slot > 40) return null;
+    if (seenSlots[slot]) return null;
+    seenSlots[slot] = true;
+    var problem = Number(t.problem);
+    if (!isFinite(problem) || Math.floor(problem) !== problem || problem < 1 || problem > 5) problem = ((slot - 1) % 5) + 1;
+    return {
+      id: isSafeId(t.id) ? t.id : uid(),
+      slot: slot,
+      name: clampStr(t.name, MAXLEN.name, 'Team ' + slot + ' — TBD'),
+      college: clampStr(t.college, MAXLEN.college, 'TBD'),
+      track: cleanEnum(t.track, TRACKS, slot <= 20 ? 'AgriTech' : 'HealthTech'),
+      problem: problem,
+      members: clampStr(t.members, MAXLEN.members),
+      contact: clampStr(t.contact, MAXLEN.contact),
+      payment: cleanEnum(t.payment, PAYMENTS, 'Pending'),
+      screening: cleanEnum(t.screening, SCREENINGS, 'Waitlist')
+    };
+  }).filter(function (t) { return t !== null; });
+  out.problems = d.problems.slice(0, MAXCOUNT.problems).filter(function (p) { return p && typeof p === 'object'; }).map(function (p) {
+    var num = Number(p.num);
+    if (!isFinite(num) || Math.floor(num) !== num || num < 1 || num > 5) num = 1;
+    return {
+      id: isSafeId(p.id) ? p.id : uid(),
+      track: cleanEnum(p.track, TRACKS, 'AgriTech'),
+      num: num,
+      title: clampStr(p.title, MAXLEN.title, 'Problem Statement — TBD'),
+      description: clampStr(p.description, MAXLEN.desc)
+    };
+  });
+  out.judges = d.judges.slice(0, MAXCOUNT.judges).filter(function (j) { return j && typeof j === 'object'; }).map(function (j) {
+    return {
+      id: isSafeId(j.id) ? j.id : uid(),
+      name: clampStr(j.name, MAXLEN.name, 'Judge — TBD'),
+      role: cleanEnum(j.role, JUDGE_ROLES, 'Alumni Judge')
+    };
+  });
+  Object.keys(d.aptitude).forEach(function (k) {
+    var slot = Number(k);
+    if (!isFinite(slot) || Math.floor(slot) !== slot || slot < 1 || slot > 40) return;
+    var n = cleanScore(d.aptitude[k], 50);
+    if (n !== undefined) out.aptitude[slot] = n;
+  });
+  Object.keys(d.presentation).forEach(function (k) {
+    var slot = Number(k);
+    if (!isFinite(slot) || Math.floor(slot) !== slot || slot < 1 || slot > 40) return;
+    var s = d.presentation[k];
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+    var clean = {};
+    Object.keys(PRES_MAX).forEach(function (crit) {
+      var n = cleanScore(s[crit], PRES_MAX[crit]);
+      if (n !== undefined) clean[crit] = n;
+    });
+    out.presentation[slot] = clean;
+  });
+  return out;
+}
+
 function seedDB() {
   const workAreas = WORK_AREAS.map((w) => ({
     id: uid(), name: w.name, size: w.size, note: w.note,
@@ -90,7 +333,10 @@ function seedDB() {
   for (let i = 1; i <= 3; i++) judges.push({ id: uid(), name: 'Main Judge ' + i, role: 'Main Judge (Final)' });
   return {
     version: 1,
-    users: [{ username: 'admin', password: 'innoverse2027', role: 'Admin', display: 'Admin' }],
+    /* No admin password exists on first run (passwordHash null). The admin
+       sets one on the login page (first-run setup); it is stored only as a
+       salted SHA-256 hash. Never put a real password here. */
+    users: [{ username: 'admin', passwordHash: null, salt: null, role: 'Admin', display: 'Admin' }],
     workAreas, volunteers, tasks, pteams, problems, judges,
     aptitude: {},       // team slot number -> score out of 50
     presentation: {}    // team slot number -> { innovation, technical, impact, feasibility, presentation }
@@ -106,7 +352,9 @@ function loadDB() {
       localStorage.setItem(DB_KEY, JSON.stringify(db));
       return db;
     }
-    return JSON.parse(raw);
+    const clean = sanitizeDB(JSON.parse(raw));
+    if (!clean) throw new Error('Stored data failed validation');
+    return clean;
   } catch (e) {
     console.error('Could not load data, re-seeding.', e);
     const db = seedDB();
@@ -148,16 +396,23 @@ function isValidRemoteData(d) {
     d.presentation && typeof d.presentation === 'object';
 }
 
-/* Apply a newer copy of the shared data that arrived from Firestore. */
+/* Apply a newer copy of the shared data that arrived from Firestore.
+   The remote document is untrusted input (any anonymous user can write
+   it), so it is deep-sanitised first — see sanitizeDB(). */
 function applyRemoteData(data) {
   if (!isValidRemoteData(data)) {
     console.warn('Ignoring remote data with an unexpected shape.');
     return;
   }
-  const json = JSON.stringify(data);
+  const clean = sanitizeDB(data);
+  if (!clean) {
+    console.warn('Ignoring remote data that failed validation.');
+    return;
+  }
+  const json = JSON.stringify(clean);
   if (json === lastSyncedJson) return; // nothing new
   lastSyncedJson = json;
-  db = data;
+  db = clean;
   try { localStorage.setItem(DB_KEY, json); } catch (e) { /* cache write failed */ }
   // Don't yank the UI out from under a user who is typing in a form — wait
   // until they leave the field, then re-render.
@@ -212,25 +467,72 @@ function setSession(s) {
 function currentUser() { return getSession(); }
 function isAdmin() { const u = currentUser(); return !!(u && u.role === 'Admin'); }
 
+function adminPasswordIsSet() {
+  const a = db.users.find((u) => u.username === 'admin');
+  return !!(a && a.passwordHash && a.salt);
+}
+/* First-run setup: create the admin password (salted SHA-256 hash).
+   Only possible while no admin password exists yet. */
+function setupAdminPassword(pw1, pw2) {
+  if (adminPasswordIsSet()) return { ok: false, error: 'Admin password is already set. Log in to change it.' };
+  if (!pw1 || pw1.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
+  if (pw1 !== pw2) return { ok: false, error: 'Passwords do not match.' };
+  const admin = db.users.find((u) => u.username === 'admin');
+  if (!admin) return { ok: false, error: 'Admin account is missing. Reset the app data and try again.' };
+  admin.salt = makeSalt();
+  admin.passwordHash = hashPassword(pw1, admin.salt);
+  saveDB();
+  return { ok: true };
+}
+
+/* Login brute-force guard: 5 wrong attempts locks logins for 60 seconds. */
+const LOGIN_MAX_ATTEMPTS = 5, LOGIN_LOCK_MS = 60000;
+let loginFail = { count: 0, until: 0 };
+function loginLocked() { return Date.now() < loginFail.until; }
+function recordLoginFail() {
+  loginFail.count += 1;
+  if (loginFail.count >= LOGIN_MAX_ATTEMPTS) {
+    loginFail.until = Date.now() + LOGIN_LOCK_MS;
+    loginFail.count = 0;
+  }
+}
 function doLogin(username, password) {
   const u = (username || '').trim();
-  const p = (password || '').trim();
-  // 1) Admin / created accounts
-  const account = db.users.find((x) => x.username.toLowerCase() === u.toLowerCase());
-  if (account && account.password === p) {
-    setSession({ username: account.username, role: account.role, display: account.display, volunteerId: account.volunteerId || null });
-    return { ok: true };
+  const p = (password || '');
+  if (loginLocked()) {
+    const s = Math.ceil((loginFail.until - Date.now()) / 1000);
+    return { ok: false, error: 'Too many wrong attempts. Try again in ' + s + ' seconds.' };
   }
-  // 2) Volunteers log in with their name as username and phone number as password.
-  //    If no phone is saved for them yet, the password is "volunteer2027".
+  // 1) Admin / created accounts (password checked against the salted hash).
+  const account = db.users.find((x) => x.username.toLowerCase() === u.toLowerCase());
+  if (account) {
+    if (!account.passwordHash) {
+      recordLoginFail();
+      return { ok: false, error: 'Admin password is not set up yet. Use "Set admin password" on this page first.' };
+    }
+    if (verifyPassword(p, account)) {
+      loginFail.count = 0;
+      setSession({ username: account.username, role: account.role, display: account.display, volunteerId: account.volunteerId || null });
+      return { ok: true };
+    }
+    recordLoginFail();
+    return { ok: false, error: 'Wrong username or password.' };
+  }
+  // 2) Volunteers log in with their name as username and phone number as
+  //    password. There is NO fallback password: if the admin has not saved
+  //    a phone number for the volunteer, they cannot log in yet.
   const vol = db.volunteers.find((v) => v.name.trim().toLowerCase() === u.toLowerCase());
   if (vol) {
-    const expected = (vol.phone || '').trim() || 'volunteer2027';
-    if (p === expected) {
+    const expected = (vol.phone || '').trim();
+    if (expected && p.trim() === expected) {
+      loginFail.count = 0;
       setSession({ username: vol.name, role: 'Volunteer', display: vol.name, volunteerId: vol.id });
       return { ok: true };
     }
+    recordLoginFail();
+    return { ok: false, error: 'Wrong username or password.' };
   }
+  recordLoginFail();
   return { ok: false, error: 'Wrong username or password.' };
 }
 function doLogout() { setSession(null); renderAll(); showView('public'); }
@@ -321,6 +623,16 @@ const TABS = [
 ];
 let currentView = 'public';
 
+/* First-run admin setup: if no admin password exists yet, show the setup
+   form instead of the login form. */
+function renderLogin() {
+  const needSetup = !adminPasswordIsSet();
+  $('setupForm').classList.toggle('hidden', !needSetup);
+  $('loginForm').classList.toggle('hidden', needSetup);
+  $('loginError').textContent = '';
+  $('setupError').textContent = '';
+}
+
 function showView(name) {
   const user = currentUser();
   if (name === 'admin' && !isAdmin()) { showToast('Admin only — log in as admin to open this page.'); return; }
@@ -330,6 +642,7 @@ function showView(name) {
     name = 'vhome';
   }
   if (TABS.some((t) => t[0] === name && t[2] === 'login') && !user) { name = 'login'; }
+  if (name === 'login') renderLogin();
   currentView = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   const el = $('view-' + name);
@@ -359,9 +672,11 @@ function renderTabs() {
   } else {
     TABS.forEach(([id, label, need]) => {
       if (need === 'admin' && !isAdmin()) return;
+      const classes = [];
+      if (currentView === id) classes.push('active');
+      if (need === 'admin') classes.push('admin-only');
       html += '<button type="button" data-view="' + id + '"' +
-        (currentView === id ? ' class="active"' : '') +
-        (need === 'admin' ? ' class="admin-only"' : '') + '>' + label + '</button>';
+        (classes.length ? ' class="' + classes.join(' ') + '"' : '') + '>' + label + '</button>';
     });
   }
   nav.innerHTML = html;
@@ -472,16 +787,17 @@ function renderVolunteers() {
   const rows = db.volunteers.filter((v) =>
     (!q || (v.name + ' ' + v.phone + ' ' + v.work).toLowerCase().includes(q)) &&
     (!tf || v.team === tf) && (!rf || v.role === rf) && (!sf || v.status === sf));
-  $('volTable').innerHTML =
-    '<tr><th>Name</th><th>Phone</th><th>Team</th><th>Role</th><th>Work assigned</th><th>Status</th><th></th></tr>' +
-    rows.map((v) => {
+  const rowsHtml = rows.map((v) => {
       const mine = currentUser() && currentUser().volunteerId === v.id;
       const canEdit = isAdmin() || mine;
       return '<tr><td>' + esc(v.name) + '</td><td>' + esc(v.phone) + '</td><td>' + esc(v.team) + '</td><td>' + esc(v.role) + '</td><td>' + esc(v.work) + '</td><td>' + statusPill(v.status) + '</td><td>' +
         (canEdit ? '<button type="button" class="small secondary" onclick="editVolunteer(\'' + v.id + '\')">Edit</button> ' : '') +
         (isAdmin() ? '<button type="button" class="small danger" onclick="deleteVolunteer(\'' + v.id + '\')">Delete</button>' : '') +
         '</td></tr>';
-    }).join('') || '<tr><td colspan="7">No volunteers match. Add one above.</td></tr>';
+    }).join('');
+  $('volTable').innerHTML =
+    '<tr><th>Name</th><th>Phone</th><th>Team</th><th>Role</th><th>Work assigned</th><th>Status</th><th></th></tr>' +
+    (rowsHtml || '<tr><td colspan="7">No volunteers match. Add one above.</td></tr>');
 }
 function editVolunteer(id) {
   const v = db.volunteers.find((x) => x.id === id);
@@ -531,14 +847,15 @@ function editWorkArea(id) {
   if (faculty === null) return;
   const leader = prompt('Team leader for ' + w.name + ':', w.leader);
   if (leader === null) return;
-  w.faculty = faculty.trim() || 'TBD';
-  w.leader = leader.trim() || 'TBD';
+  w.faculty = clampStr(faculty.trim(), MAXLEN.name, 'TBD');
+  w.leader = clampStr(leader.trim(), MAXLEN.name, 'TBD');
   saveDB(); renderWorkAreas(); renderDashboard();
   showToast('Saved for ' + w.name + '.');
 }
 
 /* ------------------------- Tasks ---------------------------------------- */
 function renderTasks() {
+  if (!currentUser()) return; // tasks view requires a login (see showView)
   const teamOpts = db.workAreas.map((w) => '<option>' + esc(w.name) + '</option>').join('');
   $('taskTeam').innerHTML = teamOpts;
   $('taskTeamFilter').innerHTML = '<option value="">All work areas</option>' + teamOpts;
@@ -568,6 +885,13 @@ function renderTasks() {
 function toggleTask(id, checked) {
   const t = db.tasks.find((x) => x.id === id);
   if (!t) return;
+  const u = currentUser();
+  const mine = u && (t.assignee || '').trim().toLowerCase() === (u.display || '').trim().toLowerCase();
+  if (!isAdmin() && !mine) {
+    showToast('This task is not assigned to you.');
+    renderTasks(); // put the checkbox back the way it was
+    return;
+  }
   t.status = checked ? 'Done' : 'Not started';
   saveDB(); renderTasks(); renderDashboard();
 }
@@ -596,6 +920,7 @@ function myTasks() {
   return db.tasks.filter((t) => (t.assignee || '').trim().toLowerCase() === name);
 }
 function renderVolunteerHome() {
+  if (!currentUser()) return; // volunteer home requires a login (see showView)
   const v = myVolunteerRecord();
   const tasks = myTasks();
   const done = tasks.filter((t) => t.status === 'Done').length;
@@ -657,7 +982,8 @@ function editPTeam(slot) {
   const track = prompt('Track (AgriTech / HealthTech):', t.track); if (track === null) return;
   const payment = prompt('Payment (Paid / Pending):', t.payment); if (payment === null) return;
   const screening = prompt('Screening (Selected / Waitlist):', t.screening); if (screening === null) return;
-  t.name = name.trim() || t.name; t.college = college.trim() || t.college;
+  t.name = clampStr(name.trim(), MAXLEN.name, t.name);
+  t.college = clampStr(college.trim(), MAXLEN.college, t.college);
   if (track === 'AgriTech' || track === 'HealthTech') t.track = track;
   if (payment === 'Paid' || payment === 'Pending') t.payment = payment;
   if (screening === 'Selected' || screening === 'Waitlist') t.screening = screening;
@@ -682,7 +1008,8 @@ function editProblem(id) {
   if (!p || !isAdmin()) return;
   const title = prompt('Problem title:', p.title); if (title === null) return;
   const desc = prompt('Problem description:', p.description); if (desc === null) return;
-  p.title = title.trim() || p.title; p.description = desc.trim() || p.description;
+  p.title = clampStr(title.trim(), MAXLEN.title, p.title);
+  p.description = clampStr(desc.trim(), MAXLEN.desc, p.description);
   saveDB(); renderProblems();
 }
 
@@ -822,15 +1149,17 @@ function changePassword() {
   const cur = prompt('Current admin password:');
   if (cur === null) return;
   const admin = db.users.find((u) => u.username === 'admin');
-  if (!admin || cur !== admin.password) { showToast('Current password is wrong.'); return; }
-  const next = prompt('New admin password (at least 6 characters):');
+  if (!admin || !verifyPassword(cur, admin)) { showToast('Current password is wrong.'); return; }
+  const next = prompt('New admin password (at least 8 characters):');
   if (next === null) return;
-  if (!next || next.length < 6) { showToast('Password must be at least 6 characters.'); return; }
-  admin.password = next;
+  if (!next || next.length < 8) { showToast('Password must be at least 8 characters.'); return; }
+  admin.salt = makeSalt();
+  admin.passwordHash = hashPassword(next, admin.salt);
   saveDB();
   showToast('Admin password changed. Remember the new password.');
 }
 function exportData() {
+  if (!isAdmin()) { showToast('Admin only.'); return; }
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -867,6 +1196,15 @@ function renderAll() {
   renderCountdown();
 }
 function wireEvents() {
+  $('setupForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = setupAdminPassword($('setupPass1').value, $('setupPass2').value);
+    if (!r.ok) { $('setupError').textContent = r.error; return; }
+    $('setupError').textContent = '';
+    $('setupPass1').value = ''; $('setupPass2').value = '';
+    showToast('Admin password set — now log in with it.');
+    renderLogin();
+  });
   $('loginForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const r = doLogin($('loginUser').value, $('loginPass').value);
@@ -883,20 +1221,31 @@ function wireEvents() {
   $('volForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const data = {
-      name: $('volName').value.trim(), phone: $('volPhone').value.trim(),
-      team: $('volTeam').value, role: $('volRole').value,
-      work: $('volWork').value.trim(), status: $('volStatus').value
+      name: clampStr($('volName').value.trim(), MAXLEN.name),
+      phone: clampStr($('volPhone').value.trim(), MAXLEN.phone),
+      team: clampStr($('volTeam').value, MAXLEN.name),
+      role: cleanEnum($('volRole').value, VOL_ROLES, 'Volunteer'),
+      work: clampStr($('volWork').value.trim(), MAXLEN.work),
+      status: cleanEnum($('volStatus').value, STATUSES, 'Not started')
     };
     if (!data.name) { showToast('Name is required.'); return; }
     if (editingVolId) {
       const v = db.volunteers.find((x) => x.id === editingVolId);
-      if (v) Object.assign(v, data);
+      if (!v) { editingVolId = null; return; }
+      // Re-check here (not only where the Edit button was clicked):
+      // volunteers may edit their own record only, and may NOT change
+      // their team or role — only the admin can do that.
+      const canEdit = isAdmin() || (currentUser() && currentUser().volunteerId === editingVolId);
+      if (!canEdit) { showToast('Volunteers can only edit their own record.'); return; }
+      if (!isAdmin()) { data.team = v.team; data.role = v.role; }
+      Object.assign(v, data);
       editingVolId = null;
       $('volSubmit').textContent = 'Add volunteer';
       $('volCancelEdit').classList.add('hidden');
       showToast('Volunteer updated.');
     } else {
       if (!isAdmin()) { showToast('Only admins can add volunteers.'); return; }
+      if (db.volunteers.length >= MAXCOUNT.volunteers) { showToast('Volunteer list is full.'); return; }
       db.volunteers.push({ id: uid(), ...data });
       showToast('Volunteer added.');
     }
@@ -917,12 +1266,14 @@ function wireEvents() {
   $('taskForm').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!isAdmin()) { showToast('Only admins can add tasks.'); return; }
-    const name = $('taskName').value.trim();
+    const name = clampStr($('taskName').value.trim(), MAXLEN.task);
     if (!name) { showToast('Task name is required.'); return; }
+    if (db.tasks.length >= MAXCOUNT.tasks) { showToast('Task list is full.'); return; }
     db.tasks.push({
-      id: uid(), team: $('taskTeam').value, name,
-      assignee: $('taskAssignee').value.trim(),
-      deadline: $('taskDeadline').value, status: $('taskStatus').value
+      id: uid(), team: clampStr($('taskTeam').value, MAXLEN.name), name,
+      assignee: clampStr($('taskAssignee').value.trim(), MAXLEN.assignee),
+      deadline: cleanDate($('taskDeadline').value),
+      status: cleanEnum($('taskStatus').value, STATUSES, 'Not started')
     });
     saveDB(); e.target.reset(); renderTasks(); renderDashboard();
     showToast('Task added.');
@@ -936,9 +1287,10 @@ function wireEvents() {
   $('ptSearch').addEventListener('input', renderPTeams);
   $('judgeAdd').addEventListener('click', () => {
     if (!isAdmin()) { showToast('Admin only.'); return; }
-    const name = $('judgeName').value.trim();
+    const name = clampStr($('judgeName').value.trim(), MAXLEN.name);
     if (!name) { showToast('Judge name is required.'); return; }
-    db.judges.push({ id: uid(), name, role: $('judgeRole').value });
+    if (db.judges.length >= MAXCOUNT.judges) { showToast('Judge list is full.'); return; }
+    db.judges.push({ id: uid(), name, role: cleanEnum($('judgeRole').value, JUDGE_ROLES, 'Alumni Judge') });
     $('judgeName').value = '';
     saveDB(); renderJudging();
   });
@@ -960,6 +1312,18 @@ function wireEvents() {
   });
   setupInstall();
   setInterval(renderCountdown, 60000);
+}
+
+/* Test hooks (harmless in production — this is a client-side app, anyone
+   can already do all of this from the browser console). Used by the
+   automated smoke tests to inspect state and reset the login lockout. */
+if (typeof window !== 'undefined') {
+  window.__testHooks = {
+    getDB: () => db,
+    setDB: (d) => { db = d; },
+    resetLoginLock: () => { loginFail.count = 0; loginFail.until = 0; },
+    sanitizeDB, sha256Hex, hashPassword, verifyPassword, cleanScore, cleanDate
+  };
 }
 
 document.addEventListener('DOMContentLoaded', () => {

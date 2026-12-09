@@ -1,4 +1,8 @@
-/* Innoverse 2027 Manager — Firestore security rules.
+/* Innoverse 2027 Manager — Firestore security rules. (v2 — security audit, 9 Dec 2026)
+   ----------------------------------------------------------------------------
+   ⚠️ THESE RULES CHANGED in the security audit. The previous version was
+   already published in the console (9 Dec 09:27 IST) — RE-PUBLISH this
+   file: Firestore Database → Rules → paste → Publish.
    ----------------------------------------------------------------------------
    Publish these in the Firebase console:
      Firestore Database → Rules → paste this file → Publish.
@@ -6,10 +10,21 @@
    What they do:
    - The app stores ALL its data in one document: collection "app",
      document "main" (see firebase.js).
-   - Only signed-in users may read or write that document. The app signs in
+   - Only signed-in users may read that document. The app signs in
      anonymously after the local login (admin / volunteer), so anonymous auth
      counts as signed in here — request.auth != null is true for it.
-   - Every other document/collection is denied outright.
+   - Writes are additionally checked for the expected document shape
+     (version 1, all collections present with the right types, sane size
+     caps) so a bad or bloated document cannot be written.
+   - Every other document/collection is denied outright, and the shared
+     document cannot be deleted.
+   ----------------------------------------------------------------------------
+   KNOWN LIMIT (see README.md "Security notes"): anonymous auth proves
+   "someone opened the app", not WHO they are. Any anonymous user who can
+   open the app can still write a well-shaped document. The app defends
+   itself against that by deep-sanitising everything it reads (sanitizeDB
+   in app.js). Per-user Firebase Auth accounts would close this gap
+   properly — that is a bigger change, flagged for a decision.
    ----------------------------------------------------------------------------
    CONSOLE STEPS STILL NEEDED (both, or real-time sync will not work):
    1. Enable Anonymous sign-in: Authentication → Sign-in method →
@@ -22,9 +37,20 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function validDoc(d) {
+      return d.version == 1
+        && d.users is list && d.users.size() == 1
+        && d.volunteers is list && d.volunteers.size() <= 500
+        && d.tasks is list && d.tasks.size() <= 1000
+        && d.pteams is list && d.pteams.size() <= 100
+        && d.problems is list && d.problems.size() <= 20
+        && d.judges is list && d.judges.size() <= 50
+        && d.aptitude is map && d.presentation is map;
+    }
     // The single shared app document: all volunteers, teams, tasks, scores.
     match /app/main {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && validDoc(request.resource.data);
     }
     // Nothing else in this project is readable or writable.
     match /{document=**} {

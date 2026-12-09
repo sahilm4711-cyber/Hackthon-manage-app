@@ -38,26 +38,38 @@ python3 -m http.server 8000
 
 | Role | Username | Password |
 | --- | --- | --- |
-| Admin (demo) | `admin` | `innoverse2027` |
+| Admin | `admin` | the password you set on first run (see below) |
 | Volunteer | your name (as saved by the admin) | your phone number (as saved by the admin) |
 
-If no phone is saved for a volunteer yet, their password is `volunteer2027`.
+**First run — set the admin password:** the first time the app opens, there is no admin password. The login page shows a setup form instead: choose a password (at least 8 characters). It is stored only as a salted SHA-256 hash, never in plain text, and never shown anywhere. Change it later from the Admin page → Change admin password (or the button in the header).
 
-**Change the demo admin password after your first login** (Admin page → Change admin password, or the button in the header). Passwords are stored locally in the browser for this college-event app — do not reuse a real password here.
+**Volunteers:** if the admin has not saved a phone number for you yet, you cannot log in — ask the admin to add your phone number first. There is no default password. After 5 wrong login attempts, logins lock for 60 seconds.
+
+**Do not reuse a real password here** — this is a college-event app with a local login, not a bank.
 
 ## Data & real-time sync (Firebase)
 
 - **Firestore is the source of truth** once a user logs in: all data lives in one document — collection `app`, document `main` — in project **innoverse-2027** (Firestore production mode, asia-south1 Mumbai). A live listener keeps every logged-in device in sync: change a task on one phone and it updates on the admin's web dashboard and every other volunteer's phone.
 - **localStorage stays as the offline cache/fallback:** every save writes the local cache immediately, so the app still works offline and syncs when back online. If Firebase is unreachable, the header shows **Sync: local only / Sync: unavailable** and nothing breaks.
-- **Login is unchanged:** the same local login (demo admin `admin` / `innoverse2027`, volunteers by name + phone). After a successful local login, the app signs in to Firebase Auth **anonymously** so Firestore sync can work.
+- **Login is unchanged:** the same local login (admin with the password set on first run, volunteers by name + phone). After a successful local login, the app signs in to Firebase Auth **anonymously** so Firestore sync can work.
 - **Wiring:** `firebase.js` (ES module, Firebase SDK v10 from the Google CDN) exposes `window.FirebaseSync`; `app.js` calls it from `ensureFirebaseSync()` after login. All data access still goes through `loadDB()` / `saveDB()` — `saveDB()` now also pushes to Firestore (debounced), and remote changes arrive through `applyRemoteData()`.
 
 ### ⚠️ Two console steps still needed — real-time sync does NOT work until both are done
 
 1. **Enable Anonymous sign-in:** Firebase console → **Authentication → Sign-in method → Anonymous → Enable**. Until this is on, the app's anonymous sign-in fails and the header shows *Sync: unavailable*.
-2. **Publish the rules:** Firebase console → **Firestore Database → Rules** → paste the contents of `firestore.rules` (in this folder) → **Publish**. Until this is done, Firestore denies reads/writes (*permission-denied*).
+2. **Publish the rules:** Firebase console → **Firestore Database → Rules** → paste the contents of `firestore.rules` (in this folder) → **Publish**. Until this is done, Firestore denies reads/writes (*permission-denied*). **⚠️ The rules file changed in the 9 Dec security audit (v2) — if the old version was already published, re-publish this file.**
 
 How to check it works: log in on two devices, change a task on one — it should update on the other within a second, and the header should say **Sync: live**.
+
+## Security notes (audit, 9 Dec 2026)
+
+- **Admin password:** stored only as a salted SHA-256 hash (see `hashPassword` in `app.js`); no password is ever displayed in the app. First run forces the admin to set one.
+- **User content is escaped** before it is rendered (`esc()` in `app.js`), and everything read from localStorage or Firestore is deep-validated (`sanitizeDB()`): ids must match a safe charset, enums and score ranges are enforced, strings are length-capped. This stops a malicious shared document from injecting accounts or script code into another device's page.
+- **Admin-only actions re-check the role inside the handler** (hiding a button is not a boundary). Volunteers can only edit their own record and their own assigned tasks, and cannot change their team or role.
+- **Firestore rules** (`firestore.rules`) allow only signed-in users to read the one shared document, and check the document shape on every write (version 1, right types, size caps). Nothing else is readable or writable, and the document cannot be deleted.
+- **Known limit — read this:** anonymous sign-in proves "someone opened the app", not *who* they are. Anyone who opens the app gets an anonymous Firebase identity, so anyone could still write a *well-shaped* document to Firestore. The app defends itself by sanitising everything it reads, but it cannot tell a real volunteer's write from a stranger's. **The proper fix is one Firebase Auth account per person (admin + each volunteer), with rules that only let each person write their own data.** That is a bigger change and needs a decision — see the audit report. Until then, treat the shared document as semi-trusted and keep the admin password private.
+- **Firebase web apiKey in `firebase.js` is public client config by design** (Google's own docs) — the protection is the rules + auth, not the key.
+- **Export** (Admin page) downloads all data as JSON, including the admin password *hash* — keep the exported file private.
 - **Export** (Admin page) downloads all data as JSON. **Reset** restores the fresh starting state (and pushes it to Firestore too).
 
 ## Features

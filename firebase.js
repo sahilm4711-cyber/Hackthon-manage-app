@@ -102,6 +102,12 @@ function pushNow(data) {
   if (!firestore) return Promise.resolve();
   const ref = doc(firestore, DOC_COLLECTION, DOC_ID);
   const json = JSON.stringify(data);
+  // Firestore documents cap at 1 MB — refuse to push an oversized doc
+  // instead of failing the write and losing the sync state.
+  if (json.length > 950000) {
+    setStatus('error', 'Data is too large to sync (Firestore 1 MB limit).');
+    return Promise.reject(new Error('Data too large for Firestore'));
+  }
   lastPushedJson = json;
   return setDoc(ref, JSON.parse(json)).catch((e) => {
     setStatus('error', firebaseErrorMessage(e));

@@ -128,7 +128,7 @@ th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spa
 /* Login */
 .login-wrap { max-width: 420px; margin: 48px auto; }
 .login-wrap img.logo { width: 96px; height: 96px; border-radius: 18px; display: block; margin: 0 auto 12px; }
-.demo-box {
+.info-box {
   background: var(--navy3); border: 1px dashed var(--border);
   border-radius: 8px; padding: 10px; font-size: 14px; margin-top: 10px;
 }
