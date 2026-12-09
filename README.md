@@ -1,0 +1,75 @@
+# Innoverse 2027 Manager
+
+Volunteer & work management app for **Innoverse 2027** — *Enter the Universe of Innovation* — the first inter-college hackathon at YMIM, Karad (22–23 January 2027, 36 hours, 40 teams).
+
+One codebase, two experiences, installable as a mobile app and usable on the web.
+
+## What it is
+
+- **Admin = Web (laptop/desktop):** full admin dashboard with everything at a glance — all volunteers, teams, tasks, scores, faculty assignments — plus management actions, export and reset.
+- **Volunteers = Mobile app:** after a volunteer logs in, they get a simple phone home screen — my assigned tasks (tap to update status), my team, my work area, schedule and event details. Big touch targets, nothing extra.
+- **Logged out:** only the public event-details view is visible.
+- **Login decides the experience:** Admin login opens the web admin dashboard; Volunteer login opens the mobile home.
+
+## Install (mobile app)
+
+This is a PWA — it installs like a real app, no app store needed:
+
+- **Android (Chrome):** open the hosted site, tap **Install App** in the header (or Chrome menu → Install app / Add to Home Screen). It opens fullscreen standalone, with its own icon and splash screen.
+- **iPhone / iPad (Safari):** tap **Share → Add to Home Screen**. (iOS has no install prompt, so the app shows these instructions instead.)
+- **Desktop (Chrome/Edge):** the install icon in the address bar installs it as a desktop app.
+- Requires HTTPS hosting — GitHub Pages provides this. It will **not** install from a plain `file://` open or plain `http://localhost` in some browsers; serve over HTTPS (or `http://localhost` for local testing).
+
+## Run it
+
+### Option A — GitHub Pages (recommended, free hosting)
+1. Push this folder to a GitHub repo.
+2. Repo → Settings → Pages → deploy from the `main` branch (root folder).
+3. Open the `https://<your-username>.github.io/<repo>/` link on a phone and install it.
+
+### Option B — Local test
+```bash
+cd hackathon-manage-app
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+## Login
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Admin (demo) | `admin` | `innoverse2027` |
+| Volunteer | your name (as saved by the admin) | your phone number (as saved by the admin) |
+
+If no phone is saved for a volunteer yet, their password is `volunteer2027`.
+
+**Change the demo admin password after your first login** (Admin page → Change admin password, or the button in the header). Passwords are stored locally in the browser for this college-event app — do not reuse a real password here.
+
+## Data & backend
+
+- Data is stored in `localStorage` for now (works offline, survives reload).
+- All data access goes through `loadDB()` / `saveDB()` in `app.js`, clearly marked `DATA LAYER — REPLACE WITH A REAL BACKEND LATER`. To add true real-time sync between different people's phones, replace those two functions with API calls (e.g. Firebase) — no other code needs to change.
+- **Export** (Admin page) downloads all data as JSON. **Reset** restores the fresh starting state.
+
+## Features
+
+- Dashboard with countdown to 22 Jan 2027 and key numbers (volunteers, 40 teams, 20 AgriTech / 20 HealthTech, tasks, Rs 70,000 prize pool)
+- Volunteer management (add / edit / delete / search / filter by team, role, status)
+- 1 faculty member per work area (11 work areas), with Faculty Assignments table
+- Core teams with sizes, task manager with progress bars, 40-team tracker, 10 problem-statement slots (2 tracks × 5), judges (10 alumni + 3 main), score sheets (Aptitude /50, Presentation /100) with auto Top 3 ranking, schedule, event details, admin overview page
+- Works offline after first load (service worker caches the app shell)
+
+## Event facts (built into the app)
+
+22–23 Jan 2027 (Fri–Sat), 36 hours, YMIM Karad. Registration opens 25 Dec 2026, fee Rs 1,200/team. Screening PPT deadline 12 Jan 2027; final 40 teams announced 14 Jan 2027. Tracks: AgriTech (20 teams, 5 problems) and HealthTech (20 teams, 5 problems); 4 teams per problem; statements revealed on event day. Flow: top 5 per track → 10 teams → Aptitude (50 marks) → Top 3 → Implementation Presentation (3 main judges). Prizes Rs 70,000 (40,000 / 20,000 / 10,000). Faculty Coordinator: Hanmant Namdeo Renushe Sir. Director: Prof. Dr. Ajim Shaikh. Funding: college provides, no sponsorship.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.html` | App shell — all views (public, login, dashboard, volunteer home, volunteers, teams, tasks, participating teams, problems, judging, schedule, event, admin) |
+| `styles.css` | Dark navy + cyan/violet theme, mobile-first + wide admin layout |
+| `app.js` | All app logic, data layer, login/roles, install handling |
+| `manifest.json` | PWA manifest (standalone, icons, categories) |
+| `service-worker.js` | Offline caching of the app shell |
+| `icon.png` / `icon-192.png` / `icon-512.png` / `icon-512-maskable.png` | App icons from the Innoverse 2027 logo |

@@ -1,0 +1,159 @@
+/* Innoverse 2027 Manager — styles. Dark navy + cyan/violet theme. */
+:root {
+  --navy: #0b1030;
+  --navy2: #141a45;
+  --navy3: #1d2456;
+  --cyan: #22d3ee;
+  --violet: #8b5cf6;
+  --text: #eef2ff;
+  --muted: #a5b4fc;
+  --border: #2e3766;
+  --green: #34d399;
+  --amber: #fbbf24;
+  --red: #f87171;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--navy);
+  color: var(--text);
+  line-height: 1.5;
+}
+a { color: var(--cyan); }
+h1, h2, h3 { line-height: 1.25; margin: 0 0 8px; }
+p { margin: 0 0 10px; }
+small, .muted { color: var(--muted); }
+
+/* Top bar */
+header {
+  position: sticky; top: 0; z-index: 10;
+  background: linear-gradient(90deg, #0b1030, #1d2456);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+header img.logo { width: 44px; height: 44px; border-radius: 10px; }
+header .title { flex: 1; min-width: 180px; }
+header .title h1 { font-size: 19px; margin: 0; }
+header .title small { color: var(--muted); }
+header .userbox { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+
+/* Nav tabs */
+nav.tabs {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  padding: 10px 16px 0;
+}
+nav.tabs button {
+  background: var(--navy2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 7px 13px; cursor: pointer; font-size: 14px;
+}
+nav.tabs button.active {
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+  color: #08102e; border-color: transparent; font-weight: 700;
+}
+nav.tabs button.admin-only { border-style: dashed; }
+
+/* Layout */
+main { max-width: 1060px; margin: 0 auto; padding: 16px; }
+.view { display: none; }
+.view.active { display: block; }
+.card {
+  background: var(--navy2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+}
+.grid { display: grid; gap: 12px; }
+.grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.grid.cols-4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.stat { text-align: center; }
+.stat .num { font-size: 30px; font-weight: 800; color: var(--cyan); }
+.stat .lbl { font-size: 13px; color: var(--muted); }
+
+/* Forms & buttons */
+input, select, textarea {
+  width: 100%; padding: 9px 10px; margin: 4px 0 10px;
+  background: var(--navy3); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; font-size: 15px;
+}
+input[type="checkbox"] { width: auto; margin: 0 6px 0 0; }
+label { font-size: 13px; color: var(--muted); display: block; }
+button, .btn {
+  background: linear-gradient(90deg, var(--cyan), var(--violet));
+  color: #08102e; border: none; border-radius: 8px;
+  padding: 9px 16px; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+button.secondary {
+  background: var(--navy3); color: var(--text);
+  border: 1px solid var(--border); font-weight: 600;
+}
+button.danger { background: #7f1d1d; color: #fecaca; }
+button.small { padding: 5px 10px; font-size: 13px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.table-wrap { overflow-x: auto; }
+.pill {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.pill.not-started { background: #334155; color: #e2e8f0; }
+.pill.in-progress { background: #713f12; color: #fde68a; }
+.pill.done { background: #064e3b; color: #6ee7b7; }
+.pill.paid { background: #064e3b; color: #6ee7b7; }
+.pill.pending { background: #713f12; color: #fde68a; }
+.pill.selected { background: #1e3a8a; color: #bfdbfe; }
+.pill.waitlist { background: #334155; color: #e2e8f0; }
+
+/* Progress bars */
+.bar { height: 10px; background: var(--navy3); border-radius: 999px; overflow: hidden; }
+.bar > div { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+
+/* Login */
+.login-wrap { max-width: 420px; margin: 48px auto; }
+.login-wrap img.logo { width: 96px; height: 96px; border-radius: 18px; display: block; margin: 0 auto 12px; }
+.demo-box {
+  background: var(--navy3); border: 1px dashed var(--border);
+  border-radius: 8px; padding: 10px; font-size: 14px; margin-top: 10px;
+}
+.error { color: var(--red); font-size: 14px; margin: 6px 0; }
+.hidden { display: none !important; }
+footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+.countdown { font-size: 22px; font-weight: 800; color: var(--cyan); }
+.tag { color: var(--violet); font-weight: 700; }
+
+/* --- Volunteer mobile home: big touch targets --- */
+.big-btn {
+  display: block; width: 100%;
+  padding: 18px 14px; font-size: 18px; text-align: center;
+  border-radius: 14px; min-height: 56px;
+}
+#view-vhome .card { padding: 18px; }
+#view-vhome h2 { font-size: 22px; }
+
+/* --- Mobile-first: comfortable tap targets on phones --- */
+@media (max-width: 640px) {
+  header { padding: 10px 12px; }
+  header .title h1 { font-size: 17px; }
+  main { padding: 12px; }
+  button, .btn { padding: 12px 16px; font-size: 16px; min-height: 48px; }
+  button.small { padding: 8px 12px; min-height: 40px; font-size: 14px; }
+  input, select, textarea { padding: 12px 10px; font-size: 16px; }
+  nav.tabs button { padding: 10px 14px; font-size: 15px; min-height: 44px; }
+  nav.tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  th, td { padding: 10px 6px; }
+  .stat .num { font-size: 26px; }
+}
+
+/* --- Admin web: comfortable wide layout on laptop/desktop --- */
+@media (min-width: 1100px) {
+  main { max-width: 1240px; }
+  .grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+}

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Innoverse 2027 Manager</title>
+<meta name="description" content="Volunteer and work management app for Innoverse 2027, YMIM Karad.">
+<meta name="theme-color" content="#0b1030">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Innoverse">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header>
+  <img class="logo" src="./icon-192.png" alt="Innoverse 2027 logo">
+  <div class="title">
+    <h1>Innoverse 2027 Manager</h1>
+    <small>Enter the Universe of Innovation &middot; YMIM Karad</small>
+  </div>
+  <button id="installBtn" class="hidden" type="button">Install App</button>
+  <div class="userbox" id="userBox"></div>
+</header>
+<div id="iosInstallHint" class="hidden" style="background:#1d2456;border-bottom:1px solid #2e3766;padding:8px 16px;font-size:14px;">
+  To install on iPhone/iPad: tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>.
+  <button type="button" class="small secondary" onclick="document.getElementById('iosInstallHint').classList.add('hidden')">Dismiss</button>
+</div>
+
+<nav class="tabs" id="tabs"></nav>
+
+<main>
+  <!-- PUBLIC VIEW (shown when logged out) -->
+  <section id="view-public" class="view">
+    <div class="card" style="text-align:center">
+      <img src="./icon.png" alt="Innoverse 2027 logo" style="width:150px;height:150px;border-radius:18px">
+      <h2>Innoverse 2027</h2>
+      <p class="tag">Enter the Universe of Innovation</p>
+      <p>First-ever inter-college hackathon at YMIM, Karad &middot; 22&ndash;23 January 2027 &middot; 36 hours &middot; 40 teams &middot; Rs 70,000 prizes</p>
+      <p><button type="button" onclick="showView('login')">Log in to manage work</button></p>
+      <p class="muted">Volunteers and admins log in to update tasks, teams and scores. This page is public — no login needed to read event details.</p>
+    </div>
+    <div id="publicEvent"></div>
+  </section>
+
+  <!-- LOGIN -->
+  <section id="view-login" class="view">
+    <div class="card login-wrap">
+      <img class="logo" src="./icon-192.png" alt="Innoverse 2027 logo">
+      <h2 style="text-align:center">Log in</h2>
+      <p class="muted" style="text-align:center">Log in to update work details in real time.</p>
+      <form id="loginForm">
+        <label for="loginUser">Username</label>
+        <input id="loginUser" autocomplete="username" required>
+        <label for="loginPass">Password</label>
+        <input id="loginPass" type="password" autocomplete="current-password" required>
+        <div class="error" id="loginError"></div>
+        <button type="submit" style="width:100%">Log in</button>
+      </form>
+      <div class="demo-box">
+        <b>Demo admin login:</b><br>
+        Username: <code>admin</code><br>
+        Password: <code>innoverse2027</code><br>
+        <small>Change this password after your first login (Admin &gt; Settings in the app, or the Change Password button below after logging in).</small><br>
+        <small><b>Volunteers:</b> log in with your name as username and your phone number as password (the admin sets your phone when adding you). If no phone is saved yet, the password is <code>volunteer2027</code>.</small>
+      </div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="view-dashboard" class="view">
+    <div class="card">
+      <h2>Innoverse 2027 <span class="tag">&mdash; Enter the Universe of Innovation</span></h2>
+      <p>YMIM, Karad &middot; 22&ndash;23 January 2027 (Friday&ndash;Saturday) &middot; 36 hours offline</p>
+      <p>Countdown to the finale: <span class="countdown" id="countdown">—</span></p>
+      <div class="bar" style="margin-top:10px"><div id="overallBar" style="width:0%"></div></div>
+      <p class="muted" id="overallText">Overall task progress: 0%</p>
+    </div>
+    <div class="grid cols-4" id="statGrid"></div>
+    <div class="card">
+      <h3>Faculty Assignments</h3>
+      <div class="table-wrap"><table id="facultyTable"></table></div>
+    </div>
+  </section>
+
+  <!-- VOLUNTEER HOME (mobile-first, volunteers only) -->
+  <section id="view-vhome" class="view">
+    <div id="vhome"></div>
+  </section>
+
+  <!-- VOLUNTEERS -->
+  <section id="view-volunteers" class="view">
+    <div class="card">
+      <h2>Volunteers</h2>
+      <div class="inline">
+        <input id="volSearch" placeholder="Search name, phone, work..." style="max-width:280px">
+        <select id="volTeamFilter" style="max-width:220px"></select>
+        <select id="volRoleFilter" style="max-width:160px">
+          <option value="">All roles</option><option>Leader</option><option>Volunteer</option>
+        </select>
+        <select id="volStatusFilter" style="max-width:180px">
+          <option value="">All statuses</option><option>Not started</option><option>In progress</option><option>Done</option>
+        </select>
+      </div>
+      <form id="volForm">
+        <div class="form-row">
+          <div><label>Name</label><input id="volName" placeholder="Volunteer name (TBD if not known yet)" required></div>
+          <div><label>Phone</label><input id="volPhone" placeholder="Phone number"></div>
+          <div><label>Core team / work area</label><select id="volTeam"></select></div>
+          <div><label>Role</label><select id="volRole"><option>Volunteer</option><option>Leader</option></select></div>
+          <div><label>Work assigned</label><input id="volWork" placeholder="Work assigned"></div>
+          <div><label>Status</label><select id="volStatus"><option>Not started</option><option>In progress</option><option>Done</option></select></div>
+        </div>
+        <div class="inline">
+          <button type="submit" id="volSubmit">Add volunteer</button>
+          <button type="button" class="secondary" id="volCancelEdit" class="hidden">Cancel edit</button>
+        </div>
+      </form>
+    </div>
+    <div class="card"><div class="table-wrap"><table id="volTable"></table></div></div>
+  </section>
+
+  <!-- WORK AREAS / CORE TEAMS -->
+  <section id="view-teams" class="view">
+    <div class="card">
+      <h2>Core Teams &amp; Work Areas</h2>
+      <p class="muted">Each work area has exactly 1 faculty member. Faculty, leader and volunteer names are placeholders (TBD) — tap Edit to fill them in.</p>
+    </div>
+    <div class="grid cols-2" id="workAreaCards"></div>
+  </section>
+
+  <!-- TASKS -->
+  <section id="view-tasks" class="view">
+    <div class="card">
+      <h2>Task Manager</h2>
+      <div class="inline">
+        <select id="taskTeamFilter" style="max-width:260px"></select>
+        <select id="taskStatusFilter" style="max-width:180px">
+          <option value="">All statuses</option><option>Not started</option><option>In progress</option><option>Done</option>
+        </select>
+      </div>
+      <form id="taskForm">
+        <div class="form-row">
+          <div><label>Work area</label><select id="taskTeam"></select></div>
+          <div><label>Task</label><input id="taskName" placeholder="Task name" required></div>
+          <div><label>Assigned to</label><input id="taskAssignee" placeholder="Volunteer name"></div>
+          <div><label>Deadline</label><input id="taskDeadline" type="date"></div>
+          <div><label>Status</label><select id="taskStatus"><option>Not started</option><option>In progress</option><option>Done</option></select></div>
+        </div>
+        <button type="submit" id="taskSubmit">Add task</button>
+      </form>
+    </div>
+    <div class="card"><div id="taskLists"></div></div>
+  </section>
+
+  <!-- PARTICIPATING TEAMS -->
+  <section id="view-pteams" class="view">
+    <div class="card">
+      <h2>Participating Teams — 40 slots</h2>
+      <div class="inline">
+        <select id="ptTrackFilter" style="max-width:200px">
+          <option value="">All tracks</option><option>AgriTech</option><option>HealthTech</option>
+        </select>
+        <select id="ptProblemFilter" style="max-width:200px">
+          <option value="">All problems</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+        </select>
+        <input id="ptSearch" placeholder="Search team / college..." style="max-width:260px">
+      </div>
+    </div>
+    <div class="card"><div class="table-wrap"><table id="ptTable"></table></div></div>
+  </section>
+
+  <!-- PROBLEM STATEMENTS -->
+  <section id="view-problems" class="view">
+    <div class="card">
+      <h2>Problem Statements</h2>
+      <p class="muted">2 tracks &times; 5 statements = 10 slots. Each statement has 4 teams. Statements are revealed to teams on the event day — titles here are placeholders until the faculty finalises them.</p>
+    </div>
+    <div class="grid cols-2" id="problemCards"></div>
+  </section>
+
+  <!-- JUDGING -->
+  <section id="view-judging" class="view">
+    <div class="card">
+      <h2>Judges</h2>
+      <p class="muted">10 alumni judges + 3 main judges for the final = 13 total. Names are placeholders (TBD).</p>
+      <div class="table-wrap"><table id="judgeTable"></table></div>
+      <div class="inline">
+        <input id="judgeName" placeholder="Judge name" style="max-width:220px">
+        <select id="judgeRole" style="max-width:200px"><option>Alumni Judge</option><option>Main Judge (Final)</option></select>
+        <button type="button" id="judgeAdd">Add judge</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Score Sheet</h2>
+      <h3>Aptitude — Top 10 teams (out of 50)</h3>
+      <div class="table-wrap"><table id="aptTable"></table></div>
+      <h3>Implementation Presentation — Top 3 teams (out of 100)</h3>
+      <p class="muted">Innovation 25 + Technical Implementation 25 + Real-World Impact 20 + Feasibility 15 + Presentation &amp; Demo 15.</p>
+      <div class="table-wrap"><table id="presTable"></table></div>
+      <h3>Top 3 Ranking</h3>
+      <div id="ranking"></div>
+    </div>
+  </section>
+
+  <!-- SCHEDULE -->
+  <section id="view-schedule" class="view">
+    <div class="card"><h2>Schedule &amp; Timeline</h2><div id="scheduleList"></div></div>
+  </section>
+
+  <!-- EVENT DETAILS -->
+  <section id="view-event" class="view">
+    <div class="card"><h2>Event Details — Innoverse 2027</h2><div id="eventDetails"></div></div>
+  </section>
+
+  <!-- ADMIN -->
+  <section id="view-admin" class="view">
+    <div class="card">
+      <h2>Admin — All Work at a Glance</h2>
+      <p class="muted">Admin only. Volunteers cannot see this page.</p>
+      <div class="grid cols-4" id="adminStats"></div>
+      <div class="inline">
+        <button type="button" id="exportBtn">Export all data (JSON)</button>
+        <button type="button" class="secondary" id="changePassBtn">Change admin password</button>
+        <button type="button" class="danger" id="resetBtn">Reset all data</button>
+      </div>
+    </div>
+    <div class="card"><h3>Work progress per work area</h3><div id="adminProgress"></div></div>
+    <div class="card"><h3>All volunteers</h3><input id="adminVolSearch" placeholder="Search volunteers..." style="max-width:280px"><div class="table-wrap"><table id="adminVolTable"></table></div></div>
+    <div class="card"><h3>All tasks</h3><input id="adminTaskSearch" placeholder="Search tasks..." style="max-width:280px"><div class="table-wrap"><table id="adminTaskTable"></table></div></div>
+    <div class="card"><h3>All 40 teams</h3><input id="adminTeamSearch" placeholder="Search teams..." style="max-width:280px"><div class="table-wrap"><table id="adminTeamTable"></table></div></div>
+    <div class="card"><h3>Judging progress</h3><div id="adminJudging"></div></div>
+  </section>
+</main>
+
+<footer>Innoverse 2027 &middot; YMIM Karad &middot; Faculty Coordinator: Hanmant Namdeo Renushe Sir &middot; Director: Prof. Dr. Ajim Shaikh</footer>
+
+<script src="./app.js"></script>
+</body>
+</html>
