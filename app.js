@@ -328,9 +328,8 @@ function seedDB() {
       });
     }
   });
+  /* Judges are added by the admin — none are pre-seeded (details to be announced). */
   const judges = [];
-  for (let i = 1; i <= 10; i++) judges.push({ id: uid(), name: 'Alumni Judge ' + i, role: 'Alumni Judge' });
-  for (let i = 1; i <= 3; i++) judges.push({ id: uid(), name: 'Main Judge ' + i, role: 'Main Judge (Final)' });
   return {
     version: 1,
     /* No admin password exists on first run (passwordHash null). The admin
@@ -732,7 +731,7 @@ function renderDashboard() {
     statBox(tp.done + ' / ' + tp.total, 'Tasks done') +
     statBox(paid + ' / 40', 'Teams paid') +
     statBox(selected + ' / 40', 'Teams selected') +
-    statBox('Rs 70,000', 'Prize pool');
+    statBox('To be announced', 'Prize pool');
   $('facultyTable').innerHTML =
     '<tr><th>Work Area</th><th>Faculty Member</th><th>Team Leader</th><th>Volunteers</th><th>Status</th></tr>' +
     db.workAreas.map((w) => {
@@ -757,13 +756,7 @@ function renderEventDetails() {
     '<li><b>Screening PPT deadline:</b> 12 January 2027 &middot; <b>Final 40 announced:</b> 14 January 2027</li>' +
     '<li><b>Teams:</b> 40 in the finale, size 2–4, UG/PG, cross-college teams allowed, software-only</li>' +
     '<li><b>Tracks (only 2):</b> AgriTech (20 teams, 5 problems) and HealthTech (20 teams, 5 problems); 4 teams per problem</li>' +
-    '<li><b>Problem statements</b> are revealed on the event day; tracks are known beforehand</li>' +
-    '<li><b>Flow:</b> Top 5 per track → 10 teams → Aptitude (50 marks) → Top 3 → Implementation Presentation (3 main judges)</li>' +
-    '<li><b>Judges:</b> 10 alumni + 3 main judges for the final = 13</li>' +
-    '<li><b>Judging (out of 100):</b> Innovation 25, Technical Implementation 25, Real-World Impact 20, Feasibility 15, Presentation &amp; Demo 15</li>' +
-    '<li><b>Prizes:</b> Rs 70,000 total — 1st Rs 40,000, 2nd Rs 20,000, 3rd Rs 10,000</li>' +
-    '<li><b>Faculty Coordinator:</b> Hanmant Namdeo Renushe Sir &middot; <b>Director:</b> Prof. Dr. Ajim Shaikh</li>' +
-    '<li><b>Funding:</b> provided by the college. No sponsorship.</li></ul>' +
+    '<li><b>Problem statements</b> are revealed on the event day; tracks are known beforehand</li></ul>' +
     '<h3>Rules (summary)</h3><ul><li>Software-only. All code is written during the 36 hours at the event.</li>' +
     '<li>Public or synthetic data only. Original work only — plagiarism means disqualification.</li>' +
     '<li>Teams must be present on campus for the full finale. The judges\' decision is final.</li></ul>';
@@ -1039,7 +1032,7 @@ function renderJudging() {
   const top10 = topByAptitude(10);
   const top3 = top10.slice(0, 3);
   $('presTable').innerHTML =
-    '<tr><th>Team</th><th>Innovation /25</th><th>Technical /25</th><th>Impact /20</th><th>Feasibility /15</th><th>Presentation /15</th><th>Total /100</th></tr>' +
+    '<tr><th>Team</th><th>Innovation</th><th>Technical</th><th>Impact</th><th>Feasibility</th><th>Presentation</th><th>Total /100</th></tr>' +
     (top3.length ? top3.map((x) => {
       const s = db.presentation[x.slot] || {};
       const total = ['innovation', 'technical', 'impact', 'feasibility', 'presentation']
@@ -1054,7 +1047,7 @@ function renderJudging() {
     const total = ['innovation', 'technical', 'impact', 'feasibility', 'presentation'].reduce((a, k) => a + (Number(s[k]) || 0), 0);
     return { slot: x.slot, name: x.name, total };
   }).sort((a, b) => b.total - a.total);
-  const prizes = ['Rs 40,000 — 1st Prize', 'Rs 20,000 — 2nd Prize', 'Rs 10,000 — 3rd Prize'];
+  const prizes = ['1st Prize', '2nd Prize', '3rd Prize'];
   $('ranking').innerHTML = ranked.length
     ? '<ol>' + ranked.map((r, i) => '<li><b>Team ' + r.slot + ' — ' + esc(r.name) + '</b> — ' + r.total + ' / 100 — ' + prizes[i] + '</li>').join('') + '</ol>'
     : '<p class="muted">No presentation scores yet.</p>';
@@ -1074,7 +1067,7 @@ function setPresentation(slot, key, val) {
   if (!db.presentation[slot]) db.presentation[slot] = {};
   if (val === '' || val === null) delete db.presentation[slot][key];
   else if (!isNaN(n) && n >= 0 && n <= max) db.presentation[slot][key] = n;
-  else { showToast('Marks must be 0–' + max + ' for this criterion.'); renderJudging(); return; }
+  else { showToast('Marks are out of the allowed range for this criterion.'); renderJudging(); return; }
   saveDB(); renderJudging();
 }
 function deleteJudge(id) {
@@ -1090,7 +1083,7 @@ function renderSchedule() {
     ['12 January 2027', 'Screening PPT submission deadline'],
     ['14 January 2027', 'Final 40 teams announced'],
     ['22 January 2027 — Day 1', 'Inauguration, problem statements revealed, 36-hour build begins'],
-    ['23 January 2027 — Day 2', 'Build continues, mentoring, final demos, Aptitude round, Implementation Presentations, results & prizes']
+    ['23 January 2027 — Day 2', 'Build continues, mentoring, final demos, Aptitude round, Implementation Presentations, results & closing']
   ];
   $('scheduleList').innerHTML = '<ul>' + items.map(([d, t]) => '<li><b>' + esc(d) + ':</b> ' + esc(t) + '</li>').join('') + '</ul>' +
     '<p class="muted">Hour-by-hour event-day schedule is an editable placeholder — the core team will fill it in once the faculty confirms timings.</p>';
@@ -1111,7 +1104,7 @@ function renderAdmin() {
     statBox(db.workAreas.length, 'Work areas') +
     statBox(aptCount + ' / 40', 'Aptitude scores entered') +
     statBox(presCount + ' / 3', 'Presentation scores entered') +
-    statBox('Rs 70,000', 'Prize pool');
+    statBox('To be announced', 'Prize pool');
   $('adminProgress').innerHTML = db.workAreas.map((w) => {
     const t = db.tasks.filter((x) => x.team === w.name);
     const done = t.filter((x) => x.status === 'Done').length;

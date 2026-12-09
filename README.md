@@ -74,15 +74,15 @@ How to check it works: log in on two devices, change a task on one — it should
 
 ## Features
 
-- Dashboard with countdown to 22 Jan 2027 and key numbers (volunteers, 40 teams, 20 AgriTech / 20 HealthTech, tasks, Rs 70,000 prize pool)
+- Dashboard with countdown to 22 Jan 2027 and key numbers (volunteers, 40 teams, 20 AgriTech / 20 HealthTech, tasks, prize details to be announced)
 - Volunteer management (add / edit / delete / search / filter by team, role, status)
 - 1 faculty member per work area (11 work areas), with Faculty Assignments table
-- Core teams with sizes, task manager with progress bars, 40-team tracker, 10 problem-statement slots (2 tracks × 5), judges (10 alumni + 3 main), score sheets (Aptitude /50, Presentation /100) with auto Top 3 ranking, schedule, event details, admin overview page
+- Core teams with sizes, task manager with progress bars, 40-team tracker, 10 problem-statement slots (2 tracks × 5), judges list, score sheets (Aptitude /50, Presentation /100) with auto Top 3 ranking, schedule, event details, admin overview page
 - Works offline after first load (service worker caches the app shell)
 
 ## Event facts (built into the app)
 
-22–23 Jan 2027 (Fri–Sat), 36 hours, YMIM Karad. Registration opens 25 Dec 2026, fee Rs 1,200/team. Screening PPT deadline 12 Jan 2027; final 40 teams announced 14 Jan 2027. Tracks: AgriTech (20 teams, 5 problems) and HealthTech (20 teams, 5 problems); 4 teams per problem; statements revealed on event day. Flow: top 5 per track → 10 teams → Aptitude (50 marks) → Top 3 → Implementation Presentation (3 main judges). Prizes Rs 70,000 (40,000 / 20,000 / 10,000). Faculty Coordinator: Hanmant Namdeo Renushe Sir. Director: Prof. Dr. Ajim Shaikh. Funding: college provides, no sponsorship.
+22–23 Jan 2027 (Fri–Sat), 36 hours, YMIM Karad. Registration opens 25 Dec 2026, fee Rs 1,200/team. Screening PPT deadline 12 Jan 2027; final 40 teams announced 14 Jan 2027. Tracks: AgriTech (20 teams, 5 problems) and HealthTech (20 teams, 5 problems); 4 teams per problem; statements revealed on event day. Competition flow, judges, judging details, prizes, faculty coordinator, director and funding are to be announced.
 
 ## Files
 
